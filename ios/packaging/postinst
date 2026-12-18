@@ -12,6 +12,15 @@ LAUNCHCTL="$JB/usr/bin/launchctl"; [ -x "$LAUNCHCTL" ] || LAUNCHCTL=launchctl
 echo "Agent2API: 签名与权限"
 chmod 755 "$BIN" 2>/dev/null || true
 "$LDID" -S"$ENT" "$BIN" >/dev/null 2>&1 || echo "Agent2API: ldid 签名失败（继续）"
+BUNSHIM="$JB/usr/bin/agent2api-bun"
+if [ -f "$BUNSHIM" ]; then
+  "$LDID" -S"$ENT" "$BUNSHIM" >/dev/null 2>&1 || true
+  chmod 755 "$BUNSHIM" 2>/dev/null || true
+  SHIMJS="$JB/usr/share/agent2api-ios/agent2api-bun-shim.mjs"
+  if [ -f "$SHIMJS" ]; then
+    "$BUNSHIM" --self-install /var/mobile/Library/Agent2API/bin < "$SHIMJS" >/dev/null 2>&1 || echo "Agent2API: bun shim 安装失败"
+  fi
+fi
 chmod -R a+rX "$UI" 2>/dev/null || true
 
 echo "Agent2API: 停止旧守护"
