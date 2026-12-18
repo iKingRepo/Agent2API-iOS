@@ -36,6 +36,8 @@
 		<string>0</string>
 		<key>AGENT2API_SELF_UPDATE</key>
 		<string>0</string>
+		<key>AGENT2API_BUN_PATH</key>
+		<string>/var/mobile/Library/Agent2API/bin/bun</string>
 		<key>RUST_BACKTRACE</key>
 		<string>1</string>
 	</dict>
