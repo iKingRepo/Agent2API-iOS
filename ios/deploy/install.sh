@@ -120,6 +120,9 @@ cp "$SRC_BUN" "$BUNSHIM"
 cp "$SRC_SHIM" "$SHIMJS"
 cp "$SRC_ENT" "$ENT"
 cp "$SRC_PLIST" "$PLIST"
+if [ -f "$SELF_DIR/build-info.json" ]; then
+  cp "$SELF_DIR/build-info.json" "$SHARE_DIR/build-info.json"
+fi
 
 echo "Agent2API: ldid 签名与权限"
 chmod 755 "$BIN" "$BUNSHIM"
