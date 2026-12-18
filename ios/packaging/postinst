@@ -1,0 +1,68 @@
+#!/bin/sh
+set -e
+LABEL=com.ikingrepo.agent2api.ios
+JB=/var/jb
+BIN="$JB/usr/bin/agent2api-server"
+UI="$JB/usr/bin/ui"
+ENT="$JB/usr/share/agent2api-ios/agent2api.ent"
+PLIST="$JB/Library/LaunchDaemons/$LABEL.plist"
+LDID="$JB/usr/bin/ldid"; [ -x "$LDID" ] || LDID=ldid
+LAUNCHCTL="$JB/usr/bin/launchctl"; [ -x "$LAUNCHCTL" ] || LAUNCHCTL=launchctl
+
+echo "Agent2API: 签名与权限"
+chmod 755 "$BIN" 2>/dev/null || true
+"$LDID" -S"$ENT" "$BIN" >/dev/null 2>&1 || echo "Agent2API: ldid 签名失败（继续）"
+chmod -R a+rX "$UI" 2>/dev/null || true
+
+echo "Agent2API: 停止旧守护"
+"$LAUNCHCTL" bootout system/$LABEL 2>/dev/null || true
+"$LAUNCHCTL" bootout user/501/$LABEL 2>/dev/null || true
+sleep 0.3
+# 兜底清理残留进程（设备无 pkill）
+PY="$JB/usr/bin/python3"; [ -x "$PY" ] || PY=/usr/bin/python3
+if [ -x "$PY" ]; then
+  "$PY" - <<'PYEOF' 2>/dev/null || true
+import ctypes, os, signal, struct
+TARGET = "usr/bin/agent2api-server"
+libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+libc.sysctl.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_uint, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t]
+def args_of(pid):
+    am = ctypes.c_int(0); sz = ctypes.c_size_t(ctypes.sizeof(am))
+    if libc.sysctl((ctypes.c_int*2)(1, 8), 2, ctypes.byref(am), ctypes.byref(sz), None, 0) != 0: return ()
+    buf = ctypes.create_string_buffer(am.value); sz = ctypes.c_size_t(am.value)
+    if libc.sysctl((ctypes.c_int*3)(1, 49, pid), 3, buf, ctypes.byref(sz), None, 0) != 0: return ()
+    return [p.decode("utf-8","replace") for p in buf.raw[:sz.value][4:].split(b"\0") if p]
+n = libc.proc_listpids(1, 0, None, 0)
+buf = ctypes.create_string_buffer(max(n,4)*4)
+r = libc.proc_listpids(1, 0, buf, ctypes.sizeof(buf))
+for pid in struct.unpack("<%di" % (r//4), buf.raw[:r]):
+    if pid <= 1 or pid == os.getpid(): continue
+    try:
+        a = args_of(pid)
+        if a and TARGET in " ".join(a): os.kill(pid, signal.SIGKILL)
+    except Exception: pass
+PYEOF
+fi
+sleep 0.3
+
+echo "Agent2API: 注册守护"
+"$LAUNCHCTL" bootstrap system "$PLIST" 2>/dev/null || true
+sleep 0.5
+"$LAUNCHCTL" kickstart system/$LABEL 2>/dev/null || true
+
+# 等端口 3065 起来（最多 10 秒）
+i=0
+while [ $i -lt 20 ]; do
+  if [ -x "$PY" ]; then
+    "$PY" - <<'PYEOF' && break
+import socket, sys
+s = socket.socket(); s.settimeout(0.4)
+sys.exit(0 if s.connect_ex(("127.0.0.1", 3065)) == 0 else 1)
+PYEOF
+  else
+    sleep 1; break
+  fi
+  i=$((i+1)); sleep 0.5
+done
+echo "Agent2API: 安装完成 → 面板 http://127.0.0.1:3065"
+exit 0
