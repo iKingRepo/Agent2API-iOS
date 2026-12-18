@@ -1,0 +1,4 @@
+/* iOS16.1 color-mix() fallback — Agent2API iOS port */
+:root{--ui-accent:#e6f2ff;--ui-sidebar-accent:#e6f2ff;--ui-primary-soft:#e6f2ff;--ui-primary-bd:#b8daff;--ui-primary-tint:rgba(0,122,255,.16);--ui-primary-on:#ffffff;--ui-destructive-soft:#fde6e7;--ui-destructive-bd:#f8b8bb;--ui-destructive-hover:#fac7c9;--ui-success-soft:#e6f5f0;--ui-success-bd:#b8e2d4;--ui-warning-soft:#faf3e6;--ui-warning-bd:#f2ddb8;--ui-info-soft:#e6f3fa;--ui-info-bd:#b8ddf2;--ui-cn-soft:#fde6e7;--ui-cn-bd:#f8b8bb;--ui-intl-soft:#eceff9;--ui-intl-bd:#cad2ee;--ui-glow:0 1px 2px oklch(14.5% 0 0/.06),0 10px 22px -12px rgba(0,122,255,.45);--ui-focus-ring:0 0 0 3px rgba(0,122,255,.25)}
+:root[data-theme=dark]{--ui-primary-tint:rgba(4,132,255,.16);--ui-destructive-hover:#482628;--ui-primary-on:#ececec}
+@media(prefers-color-scheme:dark){:root[data-theme=system]{--ui-primary-tint:rgba(4,132,255,.16);--ui-destructive-hover:#482628;--ui-primary-on:#ececec}}
