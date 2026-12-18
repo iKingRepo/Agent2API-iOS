@@ -1,0 +1,58 @@
+name: ios-build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 150
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode / SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-tauri/src-tauri
+
+      - name: Build agent2api-server (aarch64-apple-ios)
+        working-directory: desktop-tauri/src-tauri
+        run: |
+          cargo build --release -p agent2api-server --target aarch64-apple-ios
+
+      - name: Collect artifact
+        run: |
+          set -e
+          ls -la target/aarch64-apple-ios/release/agent2api-server
+          mkdir -p out
+          cp target/aarch64-apple-ios/release/agent2api-server out/agent2api-server
+          cp -R desktop-tauri/ui out/ui
+          file out/agent2api-server
+          otool -L out/agent2api-server | head -30 || true
+          du -sh out/agent2api-server out/ui
+          tar -czf agent2api-ios-server.tar.gz -C out .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent2api-ios-server
+          path: agent2api-ios-server.tar.gz
+          retention-days: 14
