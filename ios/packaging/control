@@ -1,0 +1,14 @@
+Package: com.ikingrepo.agent2api.ios
+Name: Agent2API 网关
+Version: __VERSION__
+Architecture: iphoneos-arm64
+Description: Agent2API 本地 AI 路由网关（越狱原生移植）
+ - agent2api-server (Rust) 交叉编译为 aarch64-apple-ios
+ - 兼容无根 rootless / 隐根 RootHide（iphoneos-arm64 / iphoneos-arm64e）
+ - LaunchDaemon 常驻，本机面板 http://127.0.0.1:3065
+ - 上游 aimod-cc/Agent2API · AGPL-3.0
+ - 移植 iKingRepo
+Maintainer: iKingRepo
+Author: iKingRepo
+Section: Utilities
+Depends: firmware (>= 15.0)
