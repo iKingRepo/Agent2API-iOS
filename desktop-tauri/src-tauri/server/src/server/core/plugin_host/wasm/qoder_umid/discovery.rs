@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 pub(super) fn roots() -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = Vec::new();
+    let mut roots = Vec::new();
     for name in ["Qoder", "Qoder CN"] {
         #[cfg(windows)] {
             roots.extend(registry(name));
