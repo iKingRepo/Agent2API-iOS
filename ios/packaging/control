@@ -12,3 +12,4 @@ Maintainer: iKingRepo
 Author: iKingRepo
 Section: Utilities
 Depends: firmware (>= 15.0)
+Recommends: nodejs22-ios-roothide
