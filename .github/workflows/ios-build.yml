@@ -21,6 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Apply iOS patches
+        run: python3 ios/patches/apply.py
+
       - name: Show Xcode / SDK
         run: |
           xcodebuild -version
@@ -50,20 +53,86 @@ jobs:
         run: |
           cargo build --release -p agent2api-server --target aarch64-apple-ios
 
-      - name: Collect artifact
+      - name: Build agent2api-bun (iOS arm64)
         run: |
           set -e
-          ls -la target/aarch64-apple-ios/release/agent2api-server
-          mkdir -p out
-          cp target/aarch64-apple-ios/release/agent2api-server out/agent2api-server
-          cp -R desktop-tauri/ui out/ui
-          file out/agent2api-server
-          otool -L out/agent2api-server | head -30 || true
-          du -sh out/agent2api-server out/ui
-          tar -czf agent2api-ios-server.tar.gz -C out .
+          mkdir -p target/aarch64-apple-ios/release
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -O2 -Wall \
+            -o "$CARGO_TARGET_DIR/aarch64-apple-ios/release/agent2api-bun" ios/runtime/bunshim.c
+          file "$CARGO_TARGET_DIR/aarch64-apple-ios/release/agent2api-bun"
+          otool -L "$CARGO_TARGET_DIR/aarch64-apple-ios/release/agent2api-bun" | head -10
+
+      - name: Stage deployment bundle
+        run: |
+          set -e
+          VERSION=$(python3 - <<'PY'
+          import re
+          s = open("desktop-tauri/src-tauri/server/Cargo.toml", encoding="utf-8").read()
+          m = re.search(r'^version\s*=\s*"([^"]+)"', s, re.M)
+          print(m.group(1))
+          PY
+          )
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          BUNDLE="agent2api-ios-$VERSION"
+          rm -rf "$BUNDLE"
+          mkdir -p "$BUNDLE/payload/DEBIAN" \
+                   "$BUNDLE/payload/var/jb/usr/bin" \
+                   "$BUNDLE/payload/var/jb/usr/share/agent2api-ios" \
+                   "$BUNDLE/payload/var/jb/Library/LaunchDaemons"
+          SERVER="$CARGO_TARGET_DIR/aarch64-apple-ios/release/agent2api-server"
+          BUNSHIM="$CARGO_TARGET_DIR/aarch64-apple-ios/release/agent2api-bun"
+          test -f "$SERVER"
+          test -f "$BUNSHIM"
+          cp "$SERVER" "$BUNDLE/payload/var/jb/usr/bin/agent2api-server"
+          cp -R desktop-tauri/ui "$BUNDLE/payload/var/jb/usr/bin/ui"
+          cp "$BUNSHIM" "$BUNDLE/payload/var/jb/usr/bin/agent2api-bun"
+          cp ios/runtime/agent2api-bun-shim.mjs "$BUNDLE/payload/var/jb/usr/share/agent2api-ios/agent2api-bun-shim.mjs"
+          cp ios/packaging/agent2api.ent "$BUNDLE/payload/var/jb/usr/share/agent2api-ios/agent2api.ent"
+          cp ios/packaging/com.ikingrepo.agent2api.ios.plist "$BUNDLE/payload/var/jb/Library/LaunchDaemons/com.ikingrepo.agent2api.ios.plist"
+          cp ios/packaging/postinst ios/packaging/prerm "$BUNDLE/payload/DEBIAN/"
+          chmod 755 "$BUNDLE/payload/DEBIAN/postinst" "$BUNDLE/payload/DEBIAN/prerm"
+          cp ios/deploy/install.sh ios/deploy/uninstall.sh "$BUNDLE/"
+          chmod 755 "$BUNDLE/install.sh" "$BUNDLE/uninstall.sh"
+          python3 - "$BUNDLE" "$VERSION" <<'PY'
+          import hashlib, json, os, sys
+          bundle, version = sys.argv[1], sys.argv[2]
+          ctl = open("ios/packaging/control", encoding="utf-8").read().replace("__VERSION__", version)
+          open(os.path.join(bundle, "payload/DEBIAN/control"), "w", encoding="utf-8").write(ctl)
+
+          def sha256(p):
+              h = hashlib.sha256()
+              with open(p, "rb") as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          files = {}
+          base = os.path.join(bundle, "payload")
+          for root, _, names in os.walk(base):
+              for name in sorted(names):
+                  p = os.path.join(root, name)
+                  rel = os.path.relpath(p, base)
+                  if rel.startswith("DEBIAN/"):
+                      continue
+                  files[rel] = {"size": os.path.getsize(p), "sha256": sha256(p)}
+          info = {
+              "name": "agent2api-ios",
+              "version": version,
+              "commit": os.environ.get("GITHUB_SHA", ""),
+              "build": "https://github.com/" + os.environ.get("GITHUB_REPOSITORY", "") + "/actions/runs/" + os.environ.get("GITHUB_RUN_ID", ""),
+              "files": files,
+          }
+          open(os.path.join(bundle, "build-info.json"), "w", encoding="utf-8").write(
+              json.dumps(info, ensure_ascii=False, indent=2) + "\n"
+          )
+          PY
+          tar -czf "$BUNDLE.tar.gz" "$BUNDLE"
+          ls -lh "$BUNDLE.tar.gz"
+          echo "BUNDLE_TARBALL=$BUNDLE.tar.gz" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: agent2api-ios-server
-          path: agent2api-ios-server.tar.gz
+          name: agent2api-ios-bundle
+          path: ${{ env.BUNDLE_TARBALL }}
           retention-days: 14
