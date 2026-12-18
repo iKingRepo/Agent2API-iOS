@@ -34,6 +34,17 @@ jobs:
         with:
           workspaces: desktop-tauri/src-tauri
 
+      - name: Patch rquickjs-sys iOS bindings
+        run: |
+          set -e
+          cd desktop-tauri/src-tauri
+          cargo fetch --target aarch64-apple-ios
+          f=$(find "$HOME/.cargo/registry/src" -path '*rquickjs-sys-0.14.0/src/bindings/aarch64-apple-darwin.rs' | head -1)
+          echo "found: $f"
+          test -n "$f"
+          cp "$f" "$(dirname "$f")/aarch64-apple-ios.rs"
+          ls -la "$(dirname "$f")" | grep -E 'ios|darwin'
+
       - name: Build agent2api-server (aarch64-apple-ios)
         working-directory: desktop-tauri/src-tauri
         run: |
