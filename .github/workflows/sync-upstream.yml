@@ -1,0 +1,48 @@
+name: Sync upstream Agent2API
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout fork main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ github.token }}
+
+      - name: Merge upstream main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/aimod-cc/Agent2API.git
+          git fetch --prune upstream main
+          UPSTREAM_SHA="$(git rev-parse upstream/main)"
+          LOCAL_SHA="$(git rev-parse HEAD)"
+          echo "fork=$LOCAL_SHA"
+          echo "upstream=$UPSTREAM_SHA"
+          if git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+            echo "Already contains upstream main; nothing to do."
+            exit 0
+          fi
+          TAG="backup/pre-upstream-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git tag -a "$TAG" HEAD -m "Backup before upstream sync $UPSTREAM_SHA"
+          git push origin "$TAG"
+          git merge --no-edit upstream/main
+          git push origin HEAD:main
+          echo "Merged upstream $UPSTREAM_SHA into main"
