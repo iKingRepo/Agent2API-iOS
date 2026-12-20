@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ios-build-${{ github.ref }}
@@ -136,3 +136,38 @@ jobs:
           name: agent2api-ios-bundle
           path: ${{ env.BUNDLE_TARBALL }}
           retention-days: 14
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="ios-v${VERSION}"
+          ASSET="agent2api-ios-${VERSION}.tar.gz"
+          SHA_FILE="${ASSET}.sha256"
+          test -f "$ASSET"
+          cp "$ASSET" agent2api-ios-latest.tar.gz
+          python3 - "$ASSET" "$SHA_FILE" <<'PY'
+          import hashlib, os, sys
+          p, out = sys.argv[1], sys.argv[2]
+          h = hashlib.sha256()
+          with open(p, "rb") as f:
+              for chunk in iter(lambda: f.read(1 << 20), b""):
+                  h.update(chunk)
+          open(out, "w", encoding="utf-8").write(f"{h.hexdigest()}  {os.path.basename(p)}\n")
+          PY
+          NOTES="Agent2API ${VERSION} iOS 越狱原生引擎（aarch64-apple-ios，来自上游源码 + iOS 适配补丁）。
+
+          - 安装：用 Agent2API 管理 App 的「引擎版本 → 安装/更新」在线安装，或在越狱设备终端解压后执行 sudo sh install.sh。
+          - 内容：agent2api-server（iOS Mach-O）、ui/（含 iOS 16.1 浅色修复）、agent2api-bun + 兼容层、LaunchDaemon plist、entitlements、install.sh/uninstall.sh、build-info.json。
+          - 支持 iOS 15+ rootless / RootHide（iphoneos-arm64 / arm64e）。
+          - 构建：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+          上游 aimod-cc/Agent2API（AGPL-3.0）· 移植 iKingRepo。"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" "$SHA_FILE" agent2api-ios-latest.tar.gz --clobber
+            gh release edit "$TAG" --title "Agent2API iOS ${VERSION} 引擎包" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" "$ASSET" "$SHA_FILE" agent2api-ios-latest.tar.gz \
+              --title "Agent2API iOS ${VERSION} 引擎包" --notes "$NOTES" --latest
+          fi
