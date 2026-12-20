@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: sync-upstream-main
@@ -26,6 +27,8 @@ jobs:
 
       - name: Merge upstream main
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -46,3 +49,11 @@ jobs:
           git merge --no-edit upstream/main
           git push origin HEAD:main
           echo "Merged upstream $UPSTREAM_SHA into main"
+          for wf in rust-tests.yml frontend-artifacts.yml ios-build.yml; do
+            echo "Dispatching $wf ..."
+            curl -fsS -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/dispatches" \
+              -d '{"ref":"main"}'
+          done
