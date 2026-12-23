@@ -46,7 +46,21 @@ jobs:
           TAG="backup/pre-upstream-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           git tag -a "$TAG" HEAD -m "Backup before upstream sync $UPSTREAM_SHA"
           git push origin "$TAG"
-          git merge --no-edit upstream/main
+          git merge --no-commit --no-ff upstream/main
+
+          # 移植目录永远以 fork 自己的版本为准
+          git rm -r --ignore-unmatch ios
+          git checkout "$LOCAL_SHA" -- ios
+
+          # 我们自己的 iOS 构建与同步工作流也不让上游覆盖
+          git rm -f --ignore-unmatch \
+            .github/workflows/ios-build.yml \
+            .github/workflows/sync-upstream.yml
+          git checkout "$LOCAL_SHA" -- \
+            .github/workflows/ios-build.yml \
+            .github/workflows/sync-upstream.yml
+
+          git commit --no-edit
           git push origin HEAD:main
           echo "Merged upstream $UPSTREAM_SHA into main"
           for wf in rust-tests.yml frontend-artifacts.yml ios-build.yml; do
