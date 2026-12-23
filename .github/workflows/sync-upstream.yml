@@ -49,7 +49,7 @@ jobs:
           git merge --no-commit --no-ff upstream/main
 
           # 移植目录永远以 fork 自己的版本为准
-          git rm -r --ignore-unmatch ios
+          git rm -rf --ignore-unmatch ios
           git checkout "$LOCAL_SHA" -- ios
 
           # 我们自己的 iOS 构建与同步工作流也不让上游覆盖
